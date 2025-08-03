@@ -1,0 +1,61 @@
+.filter-form {
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+.label-text {
+    font-weight: 600;
+    color: #495057;
+}
+
+/* Styling for Export Form */
+.export-form .input-group {
+    display: flex;
+    align-items: center;
+}
+.export-select {
+    margin-right: 10px;
+}
+.export-btn {
+    width: 120px;
+}
+
+/* Table Styling */
+table {
+    width: 100%;
+    margin-top: 20px;
+    border-collapse: collapse;
+}
+th, td {
+    padding: 12px;
+    text-align: center;
+}
+th {
+    background-color: #007bff;
+    color: white;
+}
+.table-striped tbody tr:nth-child(odd) {
+    background-color: #f2f2f2;
+}
+.action-buttons a {
+    text-decoration: none;
+    color: white;
+    margin: 0 5px;
+    padding: 6px 12px;
+    border-radius: 4px;
+}
+.status.delivered {
+    background-color: #28a745;
+}
+.status.inProgress {
+    background-color: #ffc107;
+}
+.status.return {
+    background-color: #dc3545;
+}
+
+/* Button Hover Effects */
+.btn:hover {
+    background-color: #0056b3;
+}
