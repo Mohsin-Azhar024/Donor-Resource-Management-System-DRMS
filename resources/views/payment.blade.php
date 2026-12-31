@@ -1,259 +1,57 @@
-@include('header')
-<div class="cardHeader">
-  <h2 style="padding: 10px 10px;margin-left:30px;">Add Payment</h2>
-</div>
-<div class="form-box"> 
-  
-  <form action="{{ route('payment.create') }}" method="POST">
-    @csrf
-    <input type="hidden" name="id" value="{{ $donor->id }}">
-    @if ($errors->any())
-    <div class="alert alert-danger">
-        <ul>
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    </div>
-    @endif
-    @if (session('success'))
-        <div class="alert alert-success">
-            {{ session('success') }}
+<x-layout :title="'Payments of ' . ($donor->name ?: 'donor')" :subtitle="$donor->email" active="donors">
+    <form class="card form" action="{{ route('payment.create') }}" method="POST">
+        @csrf
+        <input type="hidden" name="id" value="{{ $donor->id }}">
+        <h2>Add payment</h2>
+        <div class="grid">
+            <x-field name="amount" label="Amount (Rs.)" type="number" :value="$donor->fixed_donation" required />
+            <x-field name="payment_type" label="Payment method" placeholder="Bank transfer" list="methods" required />
+            <x-field name="received_by" label="Received by" :options="$staffs->pluck('name', 'name')" required />
+            <x-field name="date" label="Payment date" type="date" :value="now()->toDateString()" required />
+            <x-field name="transaction_id" label="Transaction ID" />
+            <x-field name="invoice_id" label="Invoice ID" />
         </div>
-    @endif
+        <x-methods />
+        <x-form-actions label="Add payment" back="/donnors" />
+    </form>
 
-    <div class="row">
-        <div class="col-25">
-            <label for="amount">Enter Amount</label>
-        </div>
-        <div class="col-75">
-            <input type="number" id="amount" name="amount" placeholder="Your Amount.." value="{{ old('amount') }}">
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-25">
-            <label for="payment_type">Payment Method</label>
-        </div>
-        <div class="col-75">
-            <input type="text" id="payment_type" name="payment_type" placeholder="Your payment type.." value="{{ old('payment_type') }}">
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-25">
-            <label for="transaction_id">Transaction ID</label>
-        </div>
-        <div class="col-75">
-            <input type="number" id="transaction_id" name="transaction_id" placeholder="Your Transaction ID.." value="{{ old('transaction_id') }}">
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-25">
-            <label for="invoice_id">Invoice ID</label>
-        </div>
-        <div class="col-75">
-            <input type="text" id="invoice_id" name="invoice_id" placeholder="Your invoice ID.." value="{{ old('invoice_id') }}">
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-25">
-            <label for="received_by">Received BY</label>
-        </div>
-        <div class="col-75">
-            <select name="received_by" id="received_by">
-                <option value="">Select</option>
-                @foreach($staffs as $staff)
-                 <option value="{{$staff->name}}">{{$staff->name}}</option>
+    <section class="card">
+        <div class="card-head"><h2>Payment history</h2><p class="total">Total <b>Rs. {{ number_format((float) $payments->sum('amount')) }}</b></p></div>
+        <table class="data" data-order-col="5">
+            <thead><tr><th class="num">Amount (Rs.)</th><th>Method</th><th>Transaction ID</th><th>Invoice ID</th><th>Received by</th><th>Date</th><th data-orderable="false"><span class="sr">Actions</span></th></tr></thead>
+            <tbody>
+                @foreach ($payments as $payment)
+                    <tr>
+                        <td class="num" data-order="{{ (float) $payment->amount }}">{{ number_format((float) $payment->amount) }}</td>
+                        <td>{{ $payment->payment_method ?: '–' }}</td>
+                        <td>{{ $payment->transaction_id ?: '–' }}</td>
+                        <td>{{ $payment->invoice_id ?: '–' }}</td>
+                        <td>{{ $payment->received_by ?: '–' }}</td>
+                        <td data-order="{{ $payment->added_on ? \Carbon\Carbon::parse($payment->added_on)->toDateTimeString() : '' }}">{{ $payment->added_on ? \Carbon\Carbon::parse($payment->added_on)->format('d M Y') : '–' }}</td>
+                        <td class="acts">
+                            <button type="button" class="act" title="Edit" aria-label="Edit payment" data-edit-payment="{{ json_encode(['id' => $payment->id, 'amount' => (float) $payment->amount, 'payment_type' => $payment->payment_method, 'transaction_id' => $payment->transaction_id, 'invoice_id' => $payment->invoice_id, 'received_by' => $payment->received_by]) }}"><x-icon name="pencil" /></button>
+                            <x-delete :url="route('payment.delete', ['id' => $payment->id])" :name="'Payment of Rs. ' . number_format((float) $payment->amount)" />
+                        </td>
+                    </tr>
                 @endforeach
-            </select>
-        </div>
-    </div>
+            </tbody>
+        </table>
+    </section>
 
-    <!-- Added Date Input Field -->
-    <div class="row">
-        <div class="col-25">
-            <label for="date">Payment Date</label>
-        </div>
-        <div class="col-75">
-            <input type="date" id="date" name="date" placeholder="Select date.." value="{{ old('date') }}">
-        </div>
-    </div>
-
-    <div class="row">
-        <button type="submit" style="margin-left:10px;">Add Payment</button>
-        <button type="button"><a href="/donnors" style="text-decoration: none;color:white;">Back</a></button>
-    </div>
-</form>
-
-</div>
-
-<div style="margin:30px">
-    <div class="cardHeader">
-        <h2 style="padding: 10px 10px;"> Payment History:</h2>
-    </div>
-
-<table id="example" class="display" cellspacing="0" width="100%">
-    <thead>
-        <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th> Amount</th>
-            <th> Payment Method</th>
-            <th> Transaction ID</th>
-            <th> Invoice ID</th>
-            <th> Received BY</th>
-            <th>Added On</th>
-            <th>Action</th>
-        </tr>
-    </thead>
-    <tfoot>
-        <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th> Amount</th>
-            <th> Payment Method</th>
-            <th> Transaction ID</th>
-            <th> Invoice ID</th>
-            <th> Received BY</th>
-            <th>Added On</th>
-            <th>Action</th>
-        </tr>
-    </tfoot>
-    <tbody>
-        @if($payments)
-        @foreach ($payments as $payment)
-        <tr>
-            <td>{{ $donor->name }}</td>
-            <td>{{ $donor->email }}</td>
-            <td><span class="status delivered">{{ $payment->amount }}</span></td>
-            <td>{{ $payment->payment_method }}</td>
-            <td>{{ $payment->transaction_id }}</td>
-            <td>{{ $payment->invoice_id }}</td>
-            <td>{{ $payment->received_by }}</td>
-            <td>{{ $payment->formatted_added_on }}</td>
-            <td>
-                <a class="status delivered edit-btn"  style="cursor: pointer"
-   data-id="{{ $payment->id }}" 
-   data-amount="{{ $payment->amount }}" 
-   data-payment_method="{{ $payment->payment_method }}" 
-   data-transaction_id="{{ $payment->transaction_id }}" 
-   data-invoice_id="{{ $payment->invoice_id }}" 
-   data-received_by="{{ $payment->received_by }}">
-   Edit
-</a>
-
-
-                <a href="{{ route('payment.delete', ['id' => $payment->id]) }}" style="text-decoration: none;">
-                    <span class="status return">Delete</span>
-                </a>
-            </td>
-        </tr>
-        @endforeach
-        @endif
-    </tbody>
-    
-</table>
-</div>
-
-<div id="editPaymentModal" class="modal">
-    <div class="modal-content">
-        <span class="close">&times;</span>
-        <h2>Edit Payment</h2>
-        <form id="editPaymentForm">
+    <dialog id="editPayment" class="dialog" aria-labelledby="editPaymentTitle">
+        <form action="{{ route('payment.update') }}" method="POST">
             @csrf
-            <input type="hidden" id="edit_id" name="id">
-            <div class="row">
-                <label for="edit_amount">Amount</label>
-                <input type="number" id="edit_amount" name="amount">
+            <input type="hidden" name="id">
+            <h2 id="editPaymentTitle">Edit payment</h2>
+            <p class="alert bad" role="alert" hidden></p>
+            <div class="grid">
+                <div class="field"><label for="e_amount">Amount (Rs.)</label><input id="e_amount" type="number" step="any" min="0" name="amount" required></div>
+                <div class="field"><label for="e_type">Payment method</label><input id="e_type" name="payment_type" list="methods" required></div>
+                <div class="field"><label for="e_tr">Transaction ID</label><input id="e_tr" name="transaction_id"></div>
+                <div class="field"><label for="e_inv">Invoice ID</label><input id="e_inv" name="invoice_id"></div>
+                <div class="field"><label for="e_by">Received by</label><select id="e_by" name="received_by" required><option value="">Please choose</option>@foreach ($staffs as $staff)<option value="{{ $staff->name }}">{{ $staff->name }}</option>@endforeach</select></div>
             </div>
-            <div class="row">
-                <label for="edit_payment_type">Payment Method</label>
-                <input type="text" id="edit_payment_type" name="payment_type">
-            </div>
-            <div class="row">
-                <label for="edit_transaction_id">Transaction ID</label>
-                <input type="number" id="edit_transaction_id" name="transaction_id">
-            </div>
-            <div class="row">
-                <label for="edit_invoice_id">Invoice ID</label>
-                <input type="text" id="edit_invoice_id" name="invoice_id">
-            </div>
-            <div class="row">
-                <label for="edit_received_by">Received By</label>
-                <select id="edit_received_by" name="received_by">
-                    <option value="">Select</option>
-                    @foreach($staffs as $staff)
-                        <option value="{{ $staff->name }}">{{ $staff->name }}</option>
-                    @endforeach
-                </select>
-            </div>            
-            <div class="row">
-                <button type="submit">Update Payment</button>
-            </div>
+            <div class="dialog-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn">Save changes</button></div>
         </form>
-    </div>
-</div>
-
-<script>
-    $(document).ready(function() {
-        $('#example').DataTable();
-
-        
-        $(".edit-btn").click(function() {
-    $("#edit_id").val($(this).data("id"));
-    $("#edit_amount").val($(this).data("amount"));
-    $("#edit_payment_type").val($(this).data("payment_method"));
-    $("#edit_transaction_id").val($(this).data("transaction_id"));
-    $("#edit_invoice_id").val($(this).data("invoice_id"));
-
-    // Set "Received By" dropdown
-    let receivedBy = $(this).data("received_by");
-    $("#edit_received_by").val(receivedBy);
-
-    // Show the modal
-    $("#editPaymentModal").fadeIn();
-});
-
-
-
-
-        // Close Modal when clicking "X" or outside the modal
-        $(".close").click(function() {
-            $("#editPaymentModal").fadeOut();
-        });
-
-        $(window).on('click', function(event) {
-            if ($(event.target).is("#editPaymentModal")) {
-                $("#editPaymentModal").fadeOut();
-            }
-        });
-
-        // Submit AJAX Request
-        $("#editPaymentForm").submit(function(e) {
-    e.preventDefault();
-    $.ajax({
-        url: "{{ route('payment.update') }}",
-        method: "POST",
-        data: $(this).serialize(),
-        success: function(response) {
-            alert(response.message);
-            location.reload();
-        },
-        error: function(xhr) {
-            alert("Error updating payment.");
-        }
-    });
-});
-
-    });
-</script>
-
-    
-<!-- =========== Scripts =========  -->
-<script src="{{ asset('js/main.js') }}"></script>
-
-<!-- ====== ionicons ======= -->
-<script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-<script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
-</body>
-
-</html>
+    </dialog>
+</x-layout>
