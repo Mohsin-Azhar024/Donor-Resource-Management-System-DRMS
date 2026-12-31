@@ -1,0 +1,7 @@
+Third-party files in this folder
+
+jquery.min.js        jQuery 3.7.1, MIT, https://jquery.com/license/
+dataTables.min.js    DataTables 2, MIT, https://datatables.net/license/mit
+manrope-*.woff2      Manrope, SIL Open Font License 1.1, https://github.com/sharanda/manrope
+
+Icons in resources/icons: Lucide, ISC License, https://lucide.dev/license
