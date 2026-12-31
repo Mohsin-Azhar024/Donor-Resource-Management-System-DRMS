@@ -1,50 +1,87 @@
-# Donor Resource Management System (DRMS)
+# Donor and Resource Management System (DRMS)
 
-A Laravel 10 web application that manages donors, payments, student admissions, staff and expenses in one place.
+A Laravel web application for charities. It keeps donors, payments, student admissions, staff and expenses in one place.
 
-![PHP](https://img.shields.io/badge/PHP-8.1+-777BB4?logo=php&logoColor=white) ![Laravel](https://img.shields.io/badge/Laravel-10-FF2D20?logo=laravel&logoColor=white) ![Excel](https://img.shields.io/badge/Export-Excel-217346)
+![Dashboard with key numbers and a chart of donations and expenses](docs/screenshots/dashboard.png)
+
+> All names and numbers in the screenshots and the demo are invented.
 
 ## Features
 
-- Dashboard with donor and student counts, monthly income and the five latest payments
-- Donor records with filters by date range and donor type, including total donations and last payment date
-- Payments with method, transaction ID and invoice ID
-- Student admissions with photo and certificate upload, plus stationery entries
-- Staff and expense records with filters
-- Excel export for donors, admissions, staff and expenses
-- Session-based login that protects all management pages
+- **Dashboard** with key numbers and donations compared with expenses for the last six months
+- **Donors and payments:** search, sorting, filters by date and type, payment confirmation by email
+- **Student admissions:** family and school details, pictures, stationery, monthly report by email
+- **Staff and expenses:** money received and spent per person
+- **Export** of donors, admissions, staff and expenses to XLSX, XLS or CSV
+- **Responsive design:** tables turn into cards on small screens
+- **Sign-in** with hashed passwords and a limit on login attempts
 
-## How it works
+| Donors | Admissions |
+| --- | --- |
+| ![Donor list with filters](docs/screenshots/donors.png) | ![Admission list](docs/screenshots/admissions.png) |
 
-1. The `isLoggedIn` middleware guards every page except the login.
-2. `routes/web.php` maps each action to `DonnorController`.
-3. The controller validates form input, queries the database with Laravel's query builder and returns Blade views. The donor filter returns JSON.
-4. Export classes create the Excel files with `maatwebsite/excel`.
+| Sign in | On a phone |
+| --- | --- |
+| ![Sign-in page](docs/screenshots/login.png) | <img src="docs/screenshots/mobile-dashboard.png" alt="Dashboard on a phone" width="240"> <img src="docs/screenshots/mobile-donors.png" alt="Donor cards on a phone" width="240"> |
 
 ## Tech stack
 
-| Area | Technology |
-|---|---|
-| Backend | PHP 8.1+, Laravel 10 |
-| Views | Blade |
-| Excel export | maatwebsite/excel 3.1 |
+PHP 8.1+, Laravel 10, Blade components, MySQL, Laravel Excel, jQuery, DataTables, PHPUnit, Docker (for the demo)
 
-## Getting started
+## Run it locally
 
 ```bash
 composer install
 cp .env.example .env
 php artisan key:generate
+```
+
+Set the database and mail values in `.env`, then create the tables:
+
+```bash
+php artisan migrate
+```
+
+**Try it with invented data** (only on an empty database; sign in with `demo` / `demo1234`):
+
+```bash
+php artisan db:seed --class=DemoSeeder
 php artisan serve
 ```
 
-Set your database connection in `.env`. The migrations in this repository cover only the Laravel default tables, so the application tables (such as `admin`, `donnor`, `payment`, `admission`, `staff` and `expense`) must be created separately.
+**For real use**, do not run the demo seeder. Add your own account to the `admin` table, then hash its password:
 
-## Planned improvements
+```bash
+php artisan admin:hash-passwords
+```
 
-- Password hashing for admin accounts
-- Migrations for the application tables
-- Delete actions through POST or DELETE requests instead of links
+Never commit `.env`, uploaded pictures or real records.
+
+## Live demo
+
+`Dockerfile` and `render.yaml` start a public demo with invented data:
+
+- Every visitor works in a private copy of the database, so nobody sees what others type.
+- Copies are deleted after two hours or when the server restarts.
+- File uploads and emails are switched off, and people appear as initials.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+The tests cover sign-in, every page, all create, change and delete actions, filters, exports, emails and the demo mode.
+
+## Known limitations
+
+- There is one administrator role, without separate permissions.
+- Uploaded pictures are stored in a public folder. Move them to private storage before using the system with real people.
+- Staff are linked to payments and expenses by name, so two people with the same name are counted together.
+
+## Third-party software
+
+See [`public/vendor-assets/LICENSES.txt`](public/vendor-assets/LICENSES.txt) for the bundled fonts, icons and libraries.
 
 ## Author
 

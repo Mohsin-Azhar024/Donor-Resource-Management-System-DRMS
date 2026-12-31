@@ -1,0 +1,13 @@
+# Render Blueprint for the public demo (free plan, invented data)
+services:
+  - type: web
+    name: drms-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /login
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
