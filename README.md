@@ -1,5 +1,7 @@
 # Donor and Resource Management System (DRMS)
 
+![DRMS project picture with Malik Mohsin Azhar](Gemini_Generated_Image_a8c5b3cdb15365ca.jpeg)
+
 A Laravel web application for charities. It keeps donors, payments, student admissions, staff and expenses in one place.
 
 **[Open the live demo](https://drms-demo-scom.onrender.com)** and sign in with `demo` / `demo1234`. The free server sleeps when unused, so the first page can take about a minute to load.
