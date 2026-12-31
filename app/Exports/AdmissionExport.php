@@ -43,7 +43,7 @@ class AdmissionExport implements FromCollection, WithHeadings, WithMapping
                 'admission.added_on',
                 DB::raw('SUM(stationary.amount) as total_stationary_amount')
             )
-            ->groupBy('admission.id')
+            ->groupBy('admission.id', 'admission.name', 'admission.bform', 'admission.father_name', 'admission.father_cnic', 'admission.mother_name', 'admission.mother_cnic', 'admission.student_image', 'admission.student_case', 'admission.certificate_image', 'admission.institution', 'admission.tutor', 'admission.house', 'admission.email', 'admission.address', 'admission.mobile', 'admission.class', 'admission.section', 'admission.attendance', 'admission.monthly_scholarship', 'admission.test_result', 'admission.added_on')
             ->orderBy('admission.id', 'desc')
             ->get();
 
