@@ -14,6 +14,11 @@ class TrustProxies extends Middleware
      */
     protected $proxies;
 
+    protected function proxies()
+    {
+        return config('drms.trusted_proxies') ?: $this->proxies;
+    }
+
     /**
      * The headers that should be used to detect proxies.
      *
