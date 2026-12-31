@@ -19,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        if (config('drms.demo')) {
+            config(['mail.default' => 'array']); // the demo never sends real emails
+        }
     }
 }
