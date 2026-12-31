@@ -12,6 +12,8 @@ use App\Exports\DonnorExport;
 use App\Exports\AdmissionExport;
 use App\Exports\StaffExport;
 use App\Exports\ExpenseExport;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
 class DonnorController extends Controller
@@ -27,17 +29,66 @@ class DonnorController extends Controller
         // Attempt to authenticate the user
         $user = DB::table('admin')->where('username', $request->username)->first();
     
-        if (!$user || $request->password !== $user->password) {
+        if (!$user || !$this->passwordMatches($request->password, $user->password)) {
             // Authentication failed...
             return back()->withErrors(['username' => 'Invalid username or password.']);
         }
     
         // Authentication successful
+        // New session ID after login (prevents session fixation)
+        $request->session()->regenerate();
+
         // Set username in session
         $request->session()->put('loginId', $user->username);
 
         // Redirect to the welcome route or any other route you prefer
         return redirect()->route('welcome');
+    }
+
+    /**
+     * Compare a password with its stored hash. Old plain-text values are
+     * refused: run "php artisan admin:hash-passwords" once to convert them.
+     */
+    private function passwordMatches(string $password, ?string $storedHash): bool
+    {
+        if (!$storedHash || password_get_info($storedHash)['algo'] === null) {
+            return false;
+        }
+
+        return Hash::check($password, $storedHash);
+    }
+
+    /**
+     * Store an uploaded picture under a unique name. The public demo takes no files.
+     */
+    private function storeUpload(Request $request, string $field): ?string
+    {
+        if (config('drms.demo') || ! $request->hasFile($field)) {
+            return null;
+        }
+
+        $file = $request->file($field);
+        $name = Str::uuid() . '.' . $file->extension();
+        $file->move(public_path('upload'), $name);
+
+        return $name;
+    }
+
+    /**
+     * Send an email and return a sentence for the user. A mail problem
+     * must not look like a failed payment, because the payment is already saved.
+     */
+    private function sendEmail(string $view, array $data, string $to, string $subject): string
+    {
+        try {
+            Mail::send($view, $data, fn ($message) => $message->to($to)->subject($subject));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 'The email could not be sent.';
+        }
+
+        return config('drms.demo') ? 'Demo: no real email is sent.' : 'The email was sent.';
     }
 
     public function filter(Request $request)
@@ -115,9 +166,11 @@ class DonnorController extends Controller
     public function logout()
     {
         if(Session::has('loginId')){
-            Session::pull('loginId');
-            return redirect('login');
+            Session::invalidate();
+            Session::regenerateToken();
         }
+
+        return redirect('login');
     }
    // Import the DB facade at the top of the controller file
    public function welcome(Request $request)
@@ -153,8 +206,21 @@ class DonnorController extends Controller
            $payment->added_on = Carbon::parse($payment->added_on)->format('d-M-Y H:i:s');
        }
    
+       // Donations and expenses of the last six months, for the chart
+       $monthly = collect(range(5, 0))->map(function ($back) {
+           $start = Carbon::now()->startOfMonth()->subMonths($back);
+           $range = [$start->toDateTimeString(), $start->copy()->endOfMonth()->toDateTimeString()];
+
+           return [
+               'label' => $start->format('M Y'),
+               'donations' => (float) DB::table('payment')->whereBetween('added_on', $range)->sum('amount'),
+               'expenses' => (float) DB::table('expense')->whereBetween('added_on', $range)->sum('amount'),
+           ];
+       });
+
        // Prepare data to pass to the view
        $data = [
+           'monthly' => $monthly,
            'totalDonors' => $totalDonors,
            'totalStudents' => $totalStudents,
            'totalAmountReceived' => $totalAmountReceived,
@@ -173,7 +239,6 @@ class DonnorController extends Controller
            ->join('donnor', 'payment.donnor_id', '=', 'donnor.id')
            ->select('payment.id','payment.amount', 'payment.added_on', 'donnor.name', 'donnor.email')
            ->orderBy('payment.added_on', 'desc')
-           ->take(5)
            ->get();
    
        // Format dates using Carbon for proper display
@@ -188,14 +253,15 @@ class DonnorController extends Controller
    public function store(Request $request)
 {
     $validatedData = $request->validate([
-        'donor_type' => 'required|string|max:255',
+        'donor_type' => 'required|in:temporary,permanent',
         'name' => 'nullable|string|max:255',
-        'email' => 'nullable|email|unique:donors,email',
+        'email' => 'nullable|email|unique:donnor,email',
         'address' => 'nullable|string|max:255',
         'mobile' => 'nullable|digits_between:10,15',
         'sno' => 'nullable|string|max:255',
         'fixed_donation' => 'nullable',
-        'received_by' => 'required|string',
+        'payment_amount' => 'required_if:donor_type,temporary|nullable|numeric|min:0',
+        'received_by' => 'required_if:donor_type,temporary|nullable|string',
         'date' => 'required|date',
     ]);
 
@@ -232,6 +298,15 @@ class DonnorController extends Controller
 
 public function payment_update(Request $request)
 {
+    $request->validate([
+        'id' => 'required|integer',
+        'amount' => 'required|numeric|min:0',
+        'payment_type' => 'required|string|max:255',
+        'transaction_id' => 'nullable|string|max:255',
+        'invoice_id' => 'nullable|string|max:255',
+        'received_by' => 'required|string|max:255',
+    ]);
+
     DB::table('payment')
         ->where('id', $request->id)
         ->update([
@@ -255,9 +330,9 @@ public function payment_update(Request $request)
            'father_cnic' => 'required',
            'mother_name' => 'required',
            'mother_cnic' => 'nullable',
-           'student_image' => 'nullable|image|mimes:jpeg,png,jpg,gif',
+           'student_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
            'student_case' => 'required',
-           'certificate_image' => 'nullable|image|mimes:jpeg,png,jpg,gif',
+           'certificate_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
            'institution' => 'nullable',
            'tutor' => 'nullable',
            'house' => 'nullable',
@@ -272,25 +347,8 @@ public function payment_update(Request $request)
            'date' => 'required|date', // Add validation for the date field
        ]);
    
-       // Handle student image upload
-       if ($request->hasFile('student_image')) {
-           $image = $request->file('student_image');
-           $imageName = time() . '.' . $image->getClientOriginalExtension();
-           $image->move(public_path('upload'), $imageName);
-           $imagePath = $imageName;
-       } else {
-           $imagePath = null;
-       }
-   
-       // Handle certificate image upload
-       if ($request->hasFile('certificate_image')) {
-           $image = $request->file('certificate_image');
-           $imageName = time() . '.' . $image->getClientOriginalExtension();
-           $image->move(public_path('upload'), $imageName);
-           $imageCertificatePath = $imageName;
-       } else {
-           $imageCertificatePath = null;
-       }
+       $imagePath = $this->storeUpload($request, 'student_image');
+       $imageCertificatePath = $this->storeUpload($request, 'certificate_image');
    
        // Insert data into the database
        $admissionId = DB::table('admission')->insertGetId([
@@ -426,6 +484,7 @@ public function staff_edit($id)
 public function update(Request $request)
 {
     $validatedData = $request->validate([
+        'donor_type' => 'required|in:temporary,permanent',
         'name' => 'required|string|max:255',
         'email' => 'nullable|email',
         'address' => 'required|string|max:255',
@@ -439,6 +498,7 @@ public function update(Request $request)
     DB::table('donnor')
         ->where('id', $request->id)
         ->update([
+            'donnor_type' => $validatedData['donor_type'],
             'name' => $validatedData['name'],
             'email' => $validatedData['email'],
             'address' => $validatedData['address'],
@@ -461,9 +521,9 @@ public function admission_update(Request $request)
         'father_cnic' => 'required|string|max:50',
         'mother_name' => 'required|string|max:255',
         'mother_cnic' => 'nullable|string|max:50',
-        'student_image' => 'nullable|image|mimes:jpeg,png,jpg,gif',
+        'student_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
         'student_case' => 'required|string|max:255',
-        'certificate_image' => 'nullable|image|mimes:jpeg,png,jpg,gif',
+        'certificate_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
         'institution' => 'nullable|string|max:255',
         'tutor' => 'nullable|string|max:255',
         'house' => 'nullable|string|max:255',
@@ -477,27 +537,11 @@ public function admission_update(Request $request)
         'test_report' => 'nullable|string|max:255',
     ]);
 
-    // Handle the image uploads if present
-      if ($request->hasFile('student_image')) {
-        $image = $request->file('student_image');
-        $imageName = time() . '.' . $image->getClientOriginalExtension();
-        $image->move(public_path('upload'), $imageName);
+    // Keep the stored pictures when no new file is uploaded
+    $current = DB::table('admission')->where('id', $request->id)->first();
+    $imagePath = $this->storeUpload($request, 'student_image') ?? $current?->student_image;
+    $imageCertificatePath = $this->storeUpload($request, 'certificate_image') ?? $current?->certificate_image;
 
-        // Save image path to database
-        $imagePath = $imageName;
-    } else {
-        $imagePath = null; // Default value if no image is uploaded
-    }
-    if ($request->hasFile('certificate_image')) {
-        $image = $request->file('certificate_image');
-        $imageName = time() . '.' . $image->getClientOriginalExtension();
-        $image->move(public_path('upload'), $imageName);
-
-        // Save image path to database
-        $imageCertificatePath = $imageName;
-    } else {
-        $imageCertificatePath = null; // Default value if no image is uploaded
-    }
     // Update the admission record in the database
     DB::table('admission')
         ->where('id', $request->id)
@@ -678,12 +722,9 @@ public function create_payment(Request $request)
 
         // Send email using Mail facade
         if($toEmail){
-            Mail::send('payment_email', $data, function ($message) use ($toEmail) {
-                $message->to($toEmail)->subject('Payment Received');
-            });
+            $sent = $this->sendEmail('payment_email', $data, $toEmail, 'Payment Received');
 
-            // Redirect back with a success message
-            return redirect()->back()->with('success', 'Payment added successfully and email sent.');
+            return redirect()->back()->with('success', 'Payment added successfully. ' . $sent);
         } else {
             return redirect()->back()->with('success', 'Payment added successfully');
         }
@@ -718,10 +759,10 @@ public function create_stationary(Request $request)
     ]);
 
     if ($stationaryId) {
-        return redirect()->back()->with('success', 'Stationary added successfully.');
+        return redirect()->back()->with('success', 'Stationery added successfully.');
     } else {
         // Handle failure to insert payment record
-        return redirect()->back()->with('error', 'Failed to add stationary.');
+        return redirect()->back()->with('error', 'Failed to add stationery.');
     }
 }
 
@@ -748,7 +789,7 @@ public function stationary_delete($id)
         ->delete();
 
     // Redirect back with a success message
-    return redirect()->back()->with('success', 'stationary deleted successfully!');
+    return redirect()->back()->with('success', 'Stationery deleted successfully!');
 }
 
 public function staff(Request $request)
@@ -923,7 +964,7 @@ public function expense_delete($id)
         ->delete();
 
     // Redirect back with a success message
-    return redirect()->back()->with('success', 'Expence deleted successfully!');
+    return redirect()->back()->with('success', 'Expense deleted successfully!');
 }
 public function staff_delete($id)
 {
@@ -1033,15 +1074,11 @@ public function send_report(Request $request)
     $user['to'] = $admission->email;
 if($user['to']){
     // Send email using Mail facade
-    Mail::send('report_email', $data, function ($message) use ($user) {
-        $message->to($user['to']);
-        $message->subject('Monthly Report');
-    });
+    $sent = $this->sendEmail('report_email', $data, $user['to'], 'Monthly Report');
 
-    // Redirect back or return view with success message
-    return redirect()->back()->with('success', 'Monthly report sent successfully!');
+    return redirect()->back()->with('success', 'Monthly report created. ' . $sent);
 }else{
-    return redirect()->back()->with('error', 'Email not exist!');
+    return redirect()->back()->with('error', 'This student has no email address.');
 
 }
 }
