@@ -2,6 +2,8 @@
 
 A Laravel web application for charities. It keeps donors, payments, student admissions, staff and expenses in one place.
 
+**[Open the live demo](https://drms-demo-scom.onrender.com)** and sign in with `demo` / `demo1234`. The free server sleeps when unused, so the first page can take about a minute to load.
+
 ![Dashboard with key numbers and a chart of donations and expenses](docs/screenshots/dashboard.png)
 
 > All names and numbers in the screenshots and the demo are invented.
